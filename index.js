@@ -262,8 +262,8 @@ export function apply(ctx, config = {}) {
   const injected = new Map();
   // 多轮查询历史：会话 id → 最近 3 轮用户文本
   const queryHistory = new Map();
-  // 画像注入记录：会话 id → 已注入的画像签名（画像稳定，一个会话只给一次，变了再给）
-  const sentProfileSig = new Map();
+  // 来源 ID 签名用于决定何时重建；会话去重只比较实际画像正文。
+  const sentProfileText = new Map();
   // 压缩检测：contextFoldSeq 变化说明上下文被折叠/压缩过，消息已不在模型上下文里，
   // 此时必须清掉去重记录，否则这些记忆整个会话都无法再注入。
   const foldedSeq = new Map();
@@ -375,18 +375,17 @@ export function apply(ctx, config = {}) {
           if (dd.dropped) trace(`autodistill dedupe dropped=${dd.dropped} kept=${dd.kept}`);
         } catch { /* 归并失败不影响本轮 */ }
       }
-      // 调用期间可能又来了新发言：还有积压就别清零，让下一轮继续处理
       // 画像到期就顺手重建（文档承诺的"7 天强制刷新"得有人在宿主里执行）
-      if (cfg.l3?.enabled !== false && !profileRefreshing && profileNeedsRefresh(db)) {
+      if (cfg.l3?.enabled !== false && !profileRefreshing && profileNeedsRefresh(db).need) {
         profileRefreshing = true;
         try {
-          await buildProfile(db, { maxChars: cfg.l3?.maxChars ?? 400 });
-          sentProfileSig.clear();          // 让下一个会话重新注入新画像
-          trace('profile refreshed (stale)');
+          const result = await buildProfile(db, { maxChars: cfg.l3?.maxChars ?? 400 });
+          if (!result.skipped) trace('profile refreshed');
         } catch (e) {
           trace(`profile refresh failed ${e?.message || e}`);
         } finally { profileRefreshing = false; }
       }
+      // 调用期间可能又来了新发言：还有积压就别清零，让下一轮继续处理
       const backlog = sessionTurns(target, { fromSeq: lastSeq, limit: 1 });
       s.pending = backlog.length ? 1 : 0;
       if (!r.failed) {
@@ -462,9 +461,8 @@ export function apply(ctx, config = {}) {
         ? []
         : await recallKbAsync(db, intentQuery, { limit: cfg.kb?.maxChunks ?? 2 });
 
-      // 画像：稳定层，按签名每会话只注入一次（变了才重发）
-      const prof = cfg.l3?.enabled === false ? { text: '', sig: null } : getProfileBlock(db);
-      const profileText = prof.text && sentProfileSig.get(sid) !== prof.sig ? prof.text : '';
+      const currentProfile = cfg.l3?.enabled === false ? '' : getProfileBlock(db).text;
+      const profileText = sentProfileText.get(sid) !== currentProfile ? currentProfile : '';
 
       // 判空必须包含 kb：画像发过之后，一个纯知识问题只会命中知识块，
       // 漏掉会把整轮注入丢掉（新用户最容易踩）。
@@ -499,7 +497,7 @@ export function apply(ctx, config = {}) {
 
       const { text, shown } = formatInjection(fresh, cfg, profileText);
       if (!text) return decision;
-      if (profileText) sentProfileSig.set(sid, prof.sig);
+      if (profileText) sentProfileText.set(sid, profileText);
 
       const createUserMessage = await getUserMessageFactory();
       const injection = createUserMessage({

@@ -74,7 +74,11 @@ DSH 每个新会话都从零开始。这个插件在本地维护一份可核对�
 └─ inject-trace.log        每步一行：inject / skip / error / autodistill
 ```
 
-**为什么双写**：SQLite 是检索用的派生视图，JSONL 是事实源。库损坏时 `rebuild` 能把记忆表原样重放回来（实测 1278 条一致）。
+**记忆恢复**：`rebuild --dry` 只读 JSONL 日志并报告条目数、跳过事件和解析错误；不会打开目标库或创建备份。正式重建前请先停止会写记忆的 Host、MCP 和 Web 服务，检查预览结果，并确认磁盘能容纳整个数据库的另一份副本。日志只能恢复已成功记录的内容，不是完整的编辑历史。
+
+目标已有记忆或版本记录时，`rebuild` 先取得 SQLite 写锁，再将整个数据库（含 WAL 中已提交的数据）备份到目标库旁的 `rebuild-backups/rebuild-*/before.sqlite`。成功结果的 `backupPath` 是可独立打开的备份；若已备份但随后重建失败，错误中也会给出该路径。每次使用新目录，不覆盖旧备份。备份含私人数据，应限制访问，并自行决定何时清理。
+
+重建只替换记忆和记忆版本两张表，为每条存续记忆生成与当前正文一致的一条版本快照。需要查阅重建前的编辑历史时，请只读打开备份。已有库若备份失败、遇到写锁冲突或日志无法解析，不会用部分结果覆盖原数据；插入中途出错会回滚。不需要改变数据库结构或手动迁移。
 
 ## 配置
 
@@ -84,7 +88,9 @@ DSH 每个新会话都从零开始。这个插件在本地维护一份可核对�
 | `MEM_DB` | `$MEM_ROOT/mem.db` | 数据库路径 |
 | `MEM_WEB_PORT` | `17890` | 界面端口 |
 
-模型通道：**包里没有内置任何默认地址、模型或凭据名**。三项分别来自 `LLM_BASE_URL`/`DEEPSEEK_BASE_URL`、`LLM_MODEL`、`LLM_KEY_ENV`，或 profile 里 `agent-default-model` 指向的那个 provider。缺任何一项直接报错，不会退回到某个写死的地址。凭据文件只解析点名的那个 ref，其余条目不进内存。
+模型通道：**包里没有内置任何默认地址、模型或凭据名**。三项分别来自 `LLM_BASE_URL`/`DEEPSEEK_BASE_URL`、`LLM_MODEL`、`LLM_KEY_ENV`，或 profile 里 `agent-default-model` 指向的那个 provider。缺任何一项直接报错，不会退回到某个写死的地址。
+
+**凭据配置：**凭据名先看 `LLM_KEY_ENV`，否则看该 provider 的 `apiKeyEnv`；未指定名称，或指定名称没有对应值时，插件会在发送请求前提示缺少配置。旧配置如果一直依赖 `DEEPSEEK_API_KEY`，请显式设置 `apiKeyEnv: DEEPSEEK_API_KEY` 或 `LLM_KEY_ENV=DEEPSEEK_API_KEY`。这里填的是名称，不是密钥值。
 
 ## 使用
 

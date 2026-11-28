@@ -38,8 +38,9 @@ function out(obj) {
   process.stdout.write(JSON.stringify(obj, null, 2) + '\n');
 }
 
-const db = openDb();
-setRecorder((r) => recordUsage(db, r));
+// rebuild --dry 只解析日志，不应因 openDb 的初始化或迁移而写目标库。
+const db = cmd === 'rebuild' && has('dry') ? null : openDb();
+if (db) setRecorder((r) => recordUsage(db, r));
 
 // 只有需要分词的命令才加载 jieba（5MB 词典，按需付代价）
 if (['ingest', 'search', 'reindex-tokens', 'edit', 'rollback', 'distill', 'dedupe-pending',
