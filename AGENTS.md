@@ -10,7 +10,7 @@
 - 项目使用 ES modules（`package.json` 中设置了 `"type": "module"`）。
 - 数据默认保存在 `~/.dsh-memory/`，包括 SQLite 数据库、JSONL 事实日志和注入追踪日志。
 - 除调用用户配置的模型通道外，不应主动发起外部网络请求。
-- 当前包版本是 `0.6.1`。除非用户明确要求，不得修改版本号。
+- 当前包版本是 `0.6.2`。除非用户明确要求，不得修改版本号。
 
 ## 2. 目录与入口
 
@@ -93,7 +93,7 @@ node --check web.mjs
 
 ## 8. 版本与 npm 发布安全
 
-- 当前版本固定为 `0.6.1`。
+- 当前版本为 `0.6.2`；除非用户明确要求，不得修改 `package.json` 的 `version` 字段。
 - 未经用户明确同意，不得修改 `package.json` 的 `version` 字段。
 - 未经用户本人明确同意，不得运行 `npm publish`、`npm unpublish`、`npm deprecate` 或其他会影响 npm registry 的命令。
 - 不要在仓库文件、命令参数、日志或提交信息中写入 npm token、模型密钥或其他凭据。

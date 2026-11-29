@@ -13,7 +13,7 @@ Apart from calls to the model gateway **you** configure, the process makes no ou
 npm i -D dsh-cooper-memory
 ```
 
-> Version pinned at `0.6.1`. Requires Node.js ≥ 22.5 (uses built-in `node:sqlite`).
+> Current version `0.6.2`. Requires Node.js ≥ 22.5 (uses built-in `node:sqlite`).
 
 ---
 

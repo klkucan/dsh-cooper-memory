@@ -12,7 +12,7 @@
 npm i -D dsh-cooper-memory
 ```
 
-> 版本固定 `0.6.1`。需要 Node.js ≥ 22.5（用到内置 `node:sqlite`）。
+> 当前版本 `0.6.2`。需要 Node.js ≥ 22.5（用到内置 `node:sqlite`）。
 
 ---
 

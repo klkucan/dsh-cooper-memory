@@ -1,6 +1,6 @@
 {
   "name": "dsh-cooper-memory",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Cross-session memory and a folder knowledge base for DeepSeek Harness — local SQLite, no Docker, no vector service.",
   "type": "module",
   "main": "index.js",
