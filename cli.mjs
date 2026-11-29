@@ -7,7 +7,7 @@ import {
   remember, confirmMemory, rejectMemory, editMemory, listMemories, recall, findConflict,
   reindexTokens,
 } from './lib/core.mjs';
-import { runAutoExtract, recentTurns, llmDistill, isHarnessNoise, shouldAutoAdmit, dedupePendingMemories } from './lib/extract.mjs';
+import { runAutoExtract, recentTurns, llmDistill, isHarnessNoise, maintainPending, dedupePendingMemories } from './lib/extract.mjs';
 import { probe as llmProbe } from './lib/llm.mjs';
 import { importLegacy } from './lib/import-legacy.mjs';
 import { warmup as warmupTokenizer, tokenizerState, segmentWords } from './lib/tokenize.mjs';
@@ -367,35 +367,8 @@ try {
     }
     // 用新准入规则重审现有 pending：够格的直接转正
     case 'admit-pending': {
-      const rows = db.prepare("SELECT id, kind, text, confidence, supersedes_id, tags, subject FROM memories WHERE status='pending'").all();
-      const upd = db.prepare("UPDATE memories SET status='active', confirmed_at=?, tags=? WHERE id=?");
-      // 用词级包含度判重（字符三元组对改写不敏感，"版本号保持 0.6.0" 的两种说法相似度只有 0.6）
-      const { segmentWords } = await import('./lib/tokenize.mjs');
-      const toks = (x) => new Set(segmentWords(x).map((w) => w.toLowerCase()).filter((w) => w.length >= 2));
-      const activeRows = db.prepare("SELECT id, kind, text FROM memories WHERE status='active'").all()
-        .map((a) => ({ id: a.id, kind: a.kind, t: toks(a.text) }));
-      let n = 0, dup = 0;
-      for (const r of rows) {
-        const rt = toks(r.text);
-        let bestSim = 0, bestId = 0;
-        for (const a of activeRows) {
-          if (a.kind !== r.kind) continue;
-          let inter = 0;
-          for (const x of rt) if (a.t.has(x)) inter++;
-          const sim = inter / Math.min(rt.size, a.t.size);
-          if (sim > bestSim) { bestSim = sim; bestId = a.id; }
-        }
-        if (bestSim >= 0.75) {
-          rejectMemory(db, r.id, { note: 'dup of active #' + bestId });
-          dup++;
-          continue;
-        }
-        if (!shouldAutoAdmit({ kind: r.kind, text: r.text, confidence: r.confidence, supersedes: r.supersedes_id ?? null })) continue;
-        upd.run(nowIso(), (r.tags || 'auto') + ',auto-admitted', r.id);
-        journal.append({ op: 'status', id: r.id, status: 'active', note: 'admit-pending' });
-        n++;
-      }
-      out({ admitted: n, droppedDuplicate: dup, remaining: rows.length - n - dup, total: rows.length });
+      const { admitted, dropped, remaining } = maintainPending(db);
+      out({ admitted, droppedDuplicate: dropped, remaining, total: admitted + dropped + remaining });
       break;
     }
     // 自动入库的审计与撤销
