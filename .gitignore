@@ -9,6 +9,9 @@ node_modules/
 *.journal.jsonl
 *.log
 
+# local npm packages
+dsh-cooper-memory-*.tgz
+
 # local env / editor
 .env
 .env.*
