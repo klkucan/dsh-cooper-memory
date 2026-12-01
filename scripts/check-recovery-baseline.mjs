@@ -23,7 +23,12 @@ try {
   ];
   const created = '2026-01-01T00:00:00.000Z';
   fs.writeFileSync(process.env.MEM_JOURNAL, events.map(e => JSON.stringify({ t: created, ...e })).join('\n') + '\n');
-  const expected = [{ id: 1, text: 'revised', status: 'active', version: 2 }];
+  // Soft-deleted memories remain in the auditable replay state, while callers
+  // such as list/recall hide them by default.
+  const expected = [
+    { id: 1, text: 'revised', status: 'active', version: 2 },
+    { id: 2, text: 'removed', status: 'deleted', version: 1 },
+  ];
 
   for (const target of ['empty', 'existing']) {
     const db = openDb(path.join(root, target + '.db'));

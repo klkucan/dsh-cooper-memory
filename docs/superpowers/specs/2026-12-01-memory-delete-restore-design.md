@@ -60,7 +60,7 @@
 - `memory_delete`: `{ id: number, note?: string }`
 - `memory_restore`: `{ id: number, note?: string }`
 
-运行时校验正整数 id、字符串备注长度上限；错误通过 JSON-RPC error 返回。工具描述说明这是软删除，可恢复。
+运行时校验正整数 id、字符串备注长度上限；错误沿用当前 MCP stdio 约定，封装为 `result.isError=true` 的工具结果（不改变既有客户端兼容性）。工具描述说明这是软删除，可恢复。
 
 ### Web
 

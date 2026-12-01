@@ -7,7 +7,7 @@ import { openDb } from './lib/db.mjs';
 import {
   searchChunks, searchChunksHybrid, searchInteractive, getChunk, editChunk, chunkHistory, chunkVersionText,
   rollbackChunk, diffTexts, tree, remember, confirmMemory, rejectMemory,
-  listMemories, recall,
+  listMemories, recall, deleteMemory, restoreMemory,
 } from './lib/core.mjs';
 import { runAutoExtract, recentTurns, llmDistill } from './lib/extract.mjs';
 import { probe as llmProbe } from './lib/llm.mjs';
@@ -235,8 +235,28 @@ const server = http.createServer(async (req, res) => {
       try { return json(res, 200, rollbackChunk(db, Number(b.id), Number(b.version))); }
       catch (e) { return json(res, 400, { error: e.message }); }
     }
-    if (p === '/api/memories') return json(res, 200, listMemories(db, { status: url.searchParams.get('status'), limit: 200 }));
+    if (p === '/api/memories') {
+      // An omitted status keeps the core default (deleted rows stay hidden).
+      const status = url.searchParams.has('status') ? url.searchParams.get('status') : null;
+      return json(res, 200, listMemories(db, { status, limit: 200 }));
+    }
     if (p === '/api/recall') return json(res, 200, recall(db, url.searchParams.get('q') || ''));
+    if ((p === '/api/delete' || p === '/api/restore') && req.method === 'POST') {
+      let b;
+      try { b = await readBody(req); } catch (e) {
+        return json(res, 400, { error: 'invalid body: ' + (e?.message || e) });
+      }
+      if (!b || typeof b !== 'object' || Array.isArray(b)) return json(res, 400, { error: 'body must be an object' });
+      if (!Number.isSafeInteger(b.id) || b.id <= 0) return json(res, 400, { error: 'id must be a positive integer' });
+      if (b.note !== undefined && (typeof b.note !== 'string' || b.note.length > 2000)) {
+        return json(res, 400, { error: 'note must be a string of at most 2000 characters' });
+      }
+      try {
+        const options = { editor: 'web', note: b.note || '' };
+        const result = p === '/api/delete' ? deleteMemory(db, b.id, options) : restoreMemory(db, b.id, options);
+        return json(res, 200, result);
+      } catch (e) { return json(res, 400, { error: e?.message || String(e) }); }
+    }
     if (p === '/api/memory' && req.method === 'POST') {
       const b = await readBody(req);
       // status 白名单：前端对 status 未转义，任意字符串会变成存储型 XSS 载体
@@ -277,6 +297,9 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+server.on('close', () => {
+  try { db.close(); } catch { /* already closed by an embedding host */ }
+});
 server.listen(PORT, HOST, () => {
   if (QUIET) return;
   console.log(`memory web: http://${HOST}:${PORT}`);

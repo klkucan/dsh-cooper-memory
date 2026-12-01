@@ -8,7 +8,7 @@ import { warmup as warmupTokenizer } from './lib/tokenize.mjs';
 import {
   ingestFolder, searchChunks, searchChunksHybrid, searchInteractive, getChunk, editChunk, chunkHistory,
   chunkVersionText, rollbackChunk, diffTexts, tree,
-  remember, confirmMemory, rejectMemory, editMemory, listMemories, recall,
+  remember, confirmMemory, rejectMemory, editMemory, deleteMemory, restoreMemory, listMemories, recall,
 } from './lib/core.mjs';
 import { runAutoExtract, recentTurns, llmDistill } from './lib/extract.mjs';
 import { probe as llmProbe } from './lib/llm.mjs';
@@ -65,6 +65,30 @@ const TOOLS = [
     name: 'memory_reject',
     description: '拒绝一条记忆（保留抑制记录，不再召回）。',
     inputSchema: { type: 'object', properties: { id: { type: 'number' }, note: { type: 'string' } }, required: ['id'] },
+  },
+  {
+    name: 'memory_delete',
+    description: '软删除一条记忆；删除可通过 memory_restore 恢复。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'number', minimum: 1, multipleOf: 1, maximum: Number.MAX_SAFE_INTEGER, description: '正安全整数记忆 id' },
+        note: { type: 'string', maxLength: 2000, description: '删除备注，最多 2000 个字符' },
+      },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'memory_restore',
+    description: '恢复一条已软删除的记忆。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'number', minimum: 1, multipleOf: 1, maximum: Number.MAX_SAFE_INTEGER, description: '正安全整数记忆 id' },
+        note: { type: 'string', maxLength: 2000, description: '恢复备注，最多 2000 个字符' },
+      },
+      required: ['id'],
+    },
   },
   {
     name: 'memory_list',
@@ -215,13 +239,32 @@ const TOOLS = [
 async function callTool(name, a = {}) {
   switch (name) {
     case 'memory_recall': return recall(db, a.query || '', { budgetChars: a.budget_chars || 1200 });
-    case 'memory_remember': return remember(db, {
-      kind: a.kind, text: a.text, subject: a.subject || '',
-      status: a.status || 'pending', confidence: a.confidence ?? 0.6, source: 'mcp',
-      supersedes: a.supersedes ?? null,
-    });
+    case 'memory_remember': {
+      if (!['pending', 'active'].includes(a.status ?? 'pending')) {
+        throw new Error('status must be pending or active');
+      }
+      return remember(db, {
+        kind: a.kind, text: a.text, subject: a.subject || '',
+        status: a.status || 'pending', confidence: a.confidence ?? 0.6, source: 'mcp',
+        supersedes: a.supersedes ?? null,
+      });
+    }
     case 'memory_confirm': return confirmMemory(db, Number(a.id));
     case 'memory_reject': return rejectMemory(db, Number(a.id), { note: a.note || '' });
+    case 'memory_delete': {
+      if (!Number.isSafeInteger(a.id) || a.id <= 0) throw new Error('id must be a positive safe integer');
+      if (a.note !== undefined && (typeof a.note !== 'string' || a.note.length > 2000)) {
+        throw new Error('note must be a string of at most 2000 characters');
+      }
+      return deleteMemory(db, a.id, { editor: 'mcp', note: a.note || '' });
+    }
+    case 'memory_restore': {
+      if (!Number.isSafeInteger(a.id) || a.id <= 0) throw new Error('id must be a positive safe integer');
+      if (a.note !== undefined && (typeof a.note !== 'string' || a.note.length > 2000)) {
+        throw new Error('note must be a string of at most 2000 characters');
+      }
+      return restoreMemory(db, a.id, { editor: 'mcp', note: a.note || '' });
+    }
     case 'memory_list': return listMemories(db, { status: a.status || null, kind: a.kind || null, limit: a.limit || 100 });
     case 'memory_edit': return editMemory(db, Number(a.id), a.text, { note: a.note || '' });
     case 'kb_search': {

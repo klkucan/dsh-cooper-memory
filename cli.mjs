@@ -5,6 +5,7 @@ import {
   ingestFolder, searchChunks, searchChunksHybrid, searchInteractive, getChunk, editChunk, chunkHistory,
   chunkVersionText, rollbackChunk, diffTexts, tree,
   remember, confirmMemory, rejectMemory, editMemory, listMemories, recall, findConflict,
+  deleteMemory, restoreMemory,
   reindexTokens,
 } from './lib/core.mjs';
 import { runAutoExtract, recentTurns, llmDistill, isHarnessNoise, maintainPending, dedupePendingMemories } from './lib/extract.mjs';
@@ -33,6 +34,13 @@ function flag(name, def = null) {
 }
 const has = (name) => rest.includes('--' + name);
 const positional = rest.filter((a, i) => !a.startsWith('--') && !(i > 0 && rest[i - 1].startsWith('--')));
+
+function positiveId(value) {
+  if (!/^\d+$/.test(String(value ?? ''))) throw new Error('id 必须是正整数');
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('id 必须是正整数');
+  return id;
+}
 
 function out(obj) {
   process.stdout.write(JSON.stringify(obj, null, 2) + '\n');
@@ -345,6 +353,12 @@ try {
     }
     case 'confirm': out(confirmMemory(db, Number(positional[0]))); break;
     case 'reject': out(rejectMemory(db, Number(positional[0]), { note: flag('note', '') })); break;
+    case 'delete':
+      out(deleteMemory(db, positiveId(positional[0]), { note: flag('note', '') }));
+      break;
+    case 'restore-deleted':
+      out(restoreMemory(db, positiveId(positional[0]), { note: flag('note', '') }));
+      break;
     // 批量处理：不想逐条点的时候用
     case 'confirm-all': {
       const rows = db.prepare("SELECT id FROM memories WHERE status='pending' ORDER BY id DESC LIMIT ?").all(Number(flag('limit', 500)));
@@ -414,6 +428,7 @@ try {
   rollback <chunkId> <版本>  回滚
   remember --kind fact --text "..."  写记忆
   confirm <id> / reject <id>
+  delete <id> [--note "..."] / restore-deleted <id> [--note "..."]
   memories [--status pending]
   recall <query>
   stats

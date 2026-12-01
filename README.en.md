@@ -36,7 +36,7 @@ DSH host process (Electron)
 │    ├─ agent/pre-step ──► recall ──► inject <relevant-memories>
 │    ├─ 30s timer ──────► auto-distill + queue maintenance + profile refresh
 │    └─ embedded HTTP ──► 127.0.0.1:17890 (web UI)
-└─ node mcp.mjs (child) ──► 20 MCP tools (stdio JSON-RPC)
+└─ node mcp.mjs (child) ──► 22 MCP tools (stdio JSON-RPC)
 
 Data: ~/.dsh-memory/
   mem.db                  SQLite (WAL), ~100 MB
@@ -47,7 +47,8 @@ Data: ~/.dsh-memory/
 **Three memory layers**
 
 - **L1 items** — `preference / profile / fact / todo`, with states
-  `pending → active`, plus `rejected` (suppression) and `superseded` (replaced)
+  `pending → active`, plus `rejected` (suppression), `superseded` (replaced), and
+  `deleted` (soft-deleted and hidden by default)
 - **L2 scene blocks** — clustered items compressed into one topic-level rule set,
   injected when the query matches
 - **L3 user profile** — standing preferences compressed to ≤400 chars,
@@ -266,11 +267,35 @@ specific item survives, the others are marked `superseded` and point at it.
 
 ---
 
-## MCP tools (20)
+## Soft-deleting and restoring memories
+
+Use soft deletion when a memory is wrong or obsolete. The item remains in the local
+SQLite database with its body, version history, and audit journal; `deleted` items are
+hidden from normal lists and recall by default. Restoration uses the original id and
+returns the item to its pre-deletion status (or `pending` when that status can no longer
+be restored).
+
+```bash
+dsh-cooper-memory delete <id> --note "reason for deletion"
+dsh-cooper-memory restore-deleted <id>
+```
+
+The MCP equivalents are `memory_delete` and `memory_restore`; both take `id` and an
+optional `note` (up to 2,000 characters). The local Web API exposes the same operations
+as `POST /api/delete` and `POST /api/restore`, with a body such as
+`{ "id": 123, "note": "..." }`; the Web UI itself does not yet show delete/restore buttons.
+
+> Soft deletion is reversible lifecycle management, not privacy erasure. It does not
+> promise to wipe the body or history from disk; follow your own retention policy for
+> removing local databases and backups when privacy deletion is required.
+
+---
+
+## MCP tools (22)
 
 | Group | Tools |
 |---|---|
-| Memory | `memory_recall` `memory_remember` `memory_list` `memory_confirm` `memory_reject` `memory_edit` `memory_extract` `memory_distill` |
+| Memory | `memory_recall` `memory_remember` `memory_list` `memory_confirm` `memory_reject` `memory_delete` `memory_restore` `memory_edit` `memory_extract` `memory_distill` |
 | Scenes / profile | `memory_scenes` `memory_scene` |
 | Knowledge base | `kb_search` `kb_get` `kb_tree` `kb_ingest` |
 | Ops | `memory_probe_llm` `memory_usage` |
@@ -284,7 +309,7 @@ specific item survives, the others are marked `superseded` and point at it.
 dsh-cooper-memory <command>
 
 # memory
-stats | recall | remember | confirm-all | reject-all | admit-pending
+stats | recall | remember | confirm-all | reject-all | delete <id> | restore-deleted <id> | admit-pending
 dedupe-pending | merge-active | restore-merge | auto-admitted | revoke-auto
 profile-build | profile-show | scenes-build | scenes-list | scenes-cluster
 journal-rebuild | rebuild | usage | cleanup

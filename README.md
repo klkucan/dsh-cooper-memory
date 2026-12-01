@@ -35,7 +35,7 @@ DSH 宿主进程（Electron）
 │    ├─ agent/pre-step ──► 召回 ──► 注入 <relevant-memories>
 │    ├─ 30 秒定时器 ─────► 自动蒸馏 + 队列维护 + 画像刷新
 │    └─ 内嵌 HTTP ───────► 127.0.0.1:17890（Web 界面）
-└─ node mcp.mjs（子进程）──► 20 个 MCP 工具（stdio JSON-RPC）
+└─ node mcp.mjs（子进程）──► 22 个 MCP 工具（stdio JSON-RPC）
 
 数据：~/.dsh-memory/
   mem.db                  SQLite（WAL），约 100 MB
@@ -45,7 +45,7 @@ DSH 宿主进程（Electron）
 
 **三层记忆**：
 
-- **L1 条目**：`偏好 / 画像 / 事实 / 待办` 四类，分 `pending → active`，另有 `rejected`（抑制）与 `superseded`（被替换）
+- **L1 条目**：`偏好 / 画像 / 事实 / 待办` 四类，分 `pending → active`，另有 `rejected`（抑制）、`superseded`（被替换）与 `deleted`（软删除，默认隐藏）
 - **L2 场景块**：同类条目聚类后压成一份"主题规则"，按查询命中注入
 - **L3 用户画像**：把常驻偏好压成 ≤400 字，**每会话注入一次**（按输入签名判重，变了才重发）
 
@@ -245,11 +245,26 @@ dsh-cooper-memory restore-merge <备份文件>       # 撤销
 
 ---
 
-## 工具（20 个 MCP）
+## 记忆软删除与恢复
+
+人工处理错误或过时记忆时，可使用软删除：删除会保留正文、版本记录和审计日志，不是隐私硬删除；默认列表和召回会隐藏 `deleted` 条目。需要时可按原 id 恢复，恢复后的状态会依据删除前状态还原（不确定时回到 `pending`）。
+
+```bash
+dsh-cooper-memory delete <id> --note "删除原因"
+dsh-cooper-memory restore-deleted <id>
+```
+
+MCP 对应工具是 `memory_delete` 和 `memory_restore`，均接受 `id`，可选 `note`（最多 2000 个字符）。Web 目前提供对应的本地 API：`POST /api/delete` 和 `POST /api/restore`，请求体为 `{ "id": 123, "note": "..." }`；界面本身暂未提供删除/恢复按钮。
+
+> 软删除用于可恢复的生命周期管理，不承诺从磁盘抹除正文或历史；若目标是隐私清除，请按你的数据保留策略处理本地数据库和备份。
+
+---
+
+## 工具（22 个 MCP）
 
 | 分类 | 工具 |
 |---|---|
-| 记忆 | `memory_recall` `memory_remember` `memory_list` `memory_confirm` `memory_reject` `memory_edit` `memory_extract` `memory_distill` |
+| 记忆 | `memory_recall` `memory_remember` `memory_list` `memory_confirm` `memory_reject` `memory_delete` `memory_restore` `memory_edit` `memory_extract` `memory_distill` |
 | 场景/画像 | `memory_scenes` `memory_scene` |
 | 知识库 | `kb_search` `kb_get` `kb_tree` `kb_ingest` |
 | 运维 | `memory_probe_llm` `memory_usage` |
@@ -263,7 +278,7 @@ dsh-cooper-memory restore-merge <备份文件>       # 撤销
 dsh-cooper-memory <命令>
 
 # 记忆
-stats | recall | remember | confirm-all | reject-all | admit-pending
+stats | recall | remember | confirm-all | reject-all | delete <id> | restore-deleted <id> | admit-pending
 dedupe-pending | merge-active | restore-merge | auto-admitted | revoke-auto
 profile-build | profile-show | scenes-build | scenes-list | scenes-cluster
 journal-rebuild | rebuild | usage | cleanup
