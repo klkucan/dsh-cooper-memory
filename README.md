@@ -254,7 +254,7 @@ dsh-cooper-memory delete <id> --note "删除原因"
 dsh-cooper-memory restore-deleted <id>
 ```
 
-MCP 对应工具是 `memory_delete` 和 `memory_restore`，均接受 `id`，可选 `note`（最多 2000 个字符）。Web 目前提供对应的本地 API：`POST /api/delete` 和 `POST /api/restore`，请求体为 `{ "id": 123, "note": "..." }`；界面本身暂未提供删除/恢复按钮。
+MCP 对应工具是 `memory_delete` 和 `memory_restore`，均接受 `id`，可选 `note`（最多 2000 个字符）。Web 提供对应的本地 API：`POST /api/delete` 和 `POST /api/restore`，请求体为 `{ "id": 123, "note": "..." }`；页面的“全部记忆”和“已删除记忆”列表默认显示“删除”或“恢复”按钮，操作前会确认并可填写备注。
 
 > 软删除用于可恢复的生命周期管理，不承诺从磁盘抹除正文或历史；若目标是隐私清除，请按你的数据保留策略处理本地数据库和备份。
 

@@ -22,7 +22,7 @@
 
 ### 记忆软删除与恢复
 
-- 新增人工软删除与恢复：CLI 使用 `delete <id> --note "原因"` 和 `restore-deleted <id>`；MCP 提供 `memory_delete` / `memory_restore`。
+- 新增人工软删除与恢复：CLI 使用 `delete <id> --note "原因"` 和 `restore-deleted <id>`；MCP 提供 `memory_delete` / `memory_restore`；Web 记忆列表默认显示“删除/恢复”按钮，并在操作前确认。
 - 删除后的记忆默认为 `deleted` 并从列表、召回和自动注入中隐藏；显式按 `status=deleted` 仍可审计，也可按原 id 恢复。删除和恢复都保留正文、版本快照与 JSONL 审计事件，不是隐私硬删除。
 - 本地 Web API 提供 `POST /api/delete` 与 `POST /api/restore`；当前 Web 页面尚未提供删除/恢复按钮。
 

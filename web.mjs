@@ -74,6 +74,7 @@ const HTML = `<!doctype html>
   <span class="muted" id="stat"></span>
   <button onclick="loadMemories('pending')">待确认记忆</button>
   <button onclick="loadMemories('active')">全部记忆</button>
+  <button onclick="loadMemories('deleted')">已删除记忆</button>
   <button onclick="runExtract()">规则提取</button>
   <button onclick="runDistill(this)">LLM 蒸馏</button>
 </header>
@@ -147,10 +148,26 @@ async function loadMemories(status){
   $('detail').innerHTML='<div class="meta">记忆 · '+status+'</div>'+d.map(m=>
     \`<div class="item"><div><span class="meta">[\${esc(m.kind)}/\${esc(m.status)}]</span> \${esc(m.text)}</div>
      <div class="meta">\${m.confirmed_at?('确认于 '+m.confirmed_at.slice(0,19)):''} · 置信 \${m.confidence}\${m.supersedes_id?(' · <b style="color:#d29922">确认后将替代 #'+m.supersedes_id+'</b>'):''}\${m.superseded_by?(' · 已被 #'+m.superseded_by+' 替代'):''}</div>
-     <div class="row">\${m.status==='pending'?\`<button onclick="cf(\${m.id})">确认</button><button onclick="rj(\${m.id})">拒绝</button>\`:''}</div></div>\`).join('');
+     <div class="row">\${m.status==='pending'?\`<button onclick="cf(\${m.id})">确认</button><button onclick="rj(\${m.id})">拒绝</button>\`:''}\${m.status==='deleted'?\`<button onclick="restoreMem(\${m.id})">恢复</button>\`:\`<button onclick="deleteMem(\${m.id})">删除</button>\`}</div></div>\`).join('');
 }
 async function cf(id){await api('/api/confirm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id})});loadMemories('pending')}
 async function rj(id){await api('/api/reject',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id,note:'web reject'})});loadMemories('pending')}
+async function deleteMem(id){
+  if(!confirm('确定删除这条记忆？删除后仍可在“已删除记忆”中恢复。')) return;
+  const note=prompt('可选：填写删除原因（取消则不删除）','');
+  if(note===null) return;
+  const r=await api('/api/delete',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id,note})});
+  if(r.error){alert(r.error);return}
+  loadMemories('active');
+}
+async function restoreMem(id){
+  if(!confirm('恢复这条记忆？')) return;
+  const note=prompt('可选：填写恢复原因','');
+  if(note===null) return;
+  const r=await api('/api/restore',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id,note})});
+  if(r.error){alert(r.error);return}
+  loadMemories('deleted');
+}
 async function runExtract(){
   const r=await api('/api/extract',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
   if(r.error){alert(r.error);return}
@@ -167,6 +184,7 @@ async function runDistill(btn){
   }finally{ btn.textContent=old; btn.disabled=false; }
 }
 loadTree();
+ loadMemories('active');
 </script></body></html>`;
 
 const server = http.createServer(async (req, res) => {

@@ -59,6 +59,16 @@ test.after(async () => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
+test('memory page exposes delete and restore controls by default', async () => {
+  const page = await fetch(base + '/');
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(html, /删除/);
+  assert.match(html, /恢复/);
+  assert.ok(html.includes('/api/delete'));
+  assert.ok(html.includes('/api/restore'));
+});
+
 test('delete route soft-deletes a memory and hides it from the default list', async () => {
   const deleted = await request('/api/delete', jsonOptions({ id: memory.id, note: 'web test' }));
   assert.equal(deleted.response.status, 200);

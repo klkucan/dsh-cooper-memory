@@ -283,7 +283,8 @@ dsh-cooper-memory restore-deleted <id>
 The MCP equivalents are `memory_delete` and `memory_restore`; both take `id` and an
 optional `note` (up to 2,000 characters). The local Web API exposes the same operations
 as `POST /api/delete` and `POST /api/restore`, with a body such as
-`{ "id": 123, "note": "..." }`; the Web UI itself does not yet show delete/restore buttons.
+`{ "id": 123, "note": "..." }`. The Web UI shows a Delete button in the all-memory list
+and a Restore button in the deleted-memory list; each action confirms first and accepts an optional note.
 
 > Soft deletion is reversible lifecycle management, not privacy erasure. It does not
 > promise to wipe the body or history from disk; follow your own retention policy for
