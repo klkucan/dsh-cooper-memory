@@ -1,6 +1,6 @@
 {
   "name": "dsh-cooper-memory",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Cross-session memory and a folder knowledge base for DeepSeek Harness — local SQLite, no Docker, no vector service.",
   "type": "module",
   "main": "index.js",
@@ -14,7 +14,8 @@
     "url": "https://github.com/klkucan/dsh-cooper-memory/issues"
   },
   "engines": {
-    "node": ">=22.5"
+    "node": ">=22.5",
+    "dsh": ">=0.1.0-rc.2 <0.4.0-0"
   },
   "dependencies": {
     "@node-rs/jieba": "^2.0.4"
@@ -49,7 +50,7 @@
     "./icon": "./icon.svg"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-llm": ">=0.1.0-rc.2 <0.3.0-0",
+    "@deepseek-ai/dsh-llm": ">=0.1.0-rc.2 <0.4.0-0",
     "dsh-better-sidebar": ">=0.26.0"
   },
   "peerDependenciesMeta": {
