@@ -254,6 +254,10 @@ dsh-cooper-memory delete <id> --note "删除原因"
 dsh-cooper-memory restore-deleted <id>
 ```
 
+如果确认不再需要已删除记忆，可以在 Web 页面点击“清空已删除记忆”，永久删除全部 `deleted` 记忆及其版本快照。该操作会先解除历史替代关系，避免外键冲突；清理完成后无法恢复，请在确认提示中再次确认。
+
+Web API 对应接口为 `POST /api/purge-deleted`，请求体为空对象 `{}`。接口只接受 `POST`，返回 `{ "deleted": 数量 }`。
+
 MCP 对应工具是 `memory_delete` 和 `memory_restore`，均接受 `id`，可选 `note`（最多 2000 个字符）。Web 提供对应的本地 API：`POST /api/delete` 和 `POST /api/restore`，请求体为 `{ "id": 123, "note": "..." }`；页面的“全部记忆”和“已删除记忆”列表默认显示“删除”或“恢复”按钮，操作前会确认并可填写备注。
 
 > 软删除用于可恢复的生命周期管理，不承诺从磁盘抹除正文或历史；若目标是隐私清除，请按你的数据保留策略处理本地数据库和备份。
