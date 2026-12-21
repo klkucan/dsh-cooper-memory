@@ -7,7 +7,7 @@ import { openDb } from './lib/db.mjs';
 import {
   searchChunks, searchChunksHybrid, searchInteractive, getChunk, editChunk, chunkHistory, chunkVersionText,
   rollbackChunk, diffTexts, tree, remember, confirmMemory, rejectMemory,
-  listMemories, recall, deleteMemory, restoreMemory,
+  listMemories, recall, deleteMemory, restoreMemory, purgeDeletedMemories,
 } from './lib/core.mjs';
 import { runAutoExtract, recentTurns, llmDistill } from './lib/extract.mjs';
 import { probe as llmProbe } from './lib/llm.mjs';
@@ -27,7 +27,10 @@ setRecorder((r) => recordUsage(db, r));
 
 const json = (res, code, obj) => {
   const body = JSON.stringify(obj);
-  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' });
+  res.writeHead(code, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+  });
   res.end(body);
 };
 
@@ -73,8 +76,9 @@ const HTML = `<!doctype html>
   <button onclick="doSearch()">搜索</button>
   <span class="muted" id="stat"></span>
   <button onclick="loadMemories('pending')">待确认记忆</button>
-  <button onclick="loadMemories('active')">全部记忆</button>
+  <button onclick="loadMemories('all')">未删除记忆</button>
   <button onclick="loadMemories('deleted')">已删除记忆</button>
+  <button onclick="purgeDeleted()">清空已删除记忆</button>
   <button onclick="runExtract()">规则提取</button>
   <button onclick="runDistill(this)">LLM 蒸馏</button>
 </header>
@@ -84,7 +88,7 @@ const HTML = `<!doctype html>
   <div class="col" id="detail"><div class="muted">选一个分块查看</div></div>
 </div>
 <script>
-let cur=null;
+let cur=null, memoryLoadToken=0;
 const $=id=>document.getElementById(id);
 async function api(p,o){const r=await fetch(p,o);return r.json()}
 async function loadTree(){ $('tree').textContent=(await api('/api/tree')).tree || '(空)' }
@@ -144,21 +148,25 @@ async function doRollback(){
   openChunk(cur);
 }
 async function loadMemories(status){
-  const d=await api('/api/memories?status='+status);
-  $('detail').innerHTML='<div class="meta">记忆 · '+status+'</div>'+d.map(m=>
-    \`<div class="item"><div><span class="meta">[\${esc(m.kind)}/\${esc(m.status)}]</span> \${esc(m.text)}</div>
+  const token=++memoryLoadToken;
+  const query=status==='all'?'':'status='+encodeURIComponent(status)+'&';
+  const d=await api('/api/memories?'+query+'t='+Date.now());
+  if(token!==memoryLoadToken) return;
+  $('detail').innerHTML='<div class="meta">记忆 · '+(status==='all'?'未删除':status)+'</div>'+d.map(m=>
+    \`<div class="item" id="memory-\${m.id}"><div><span class="meta">[\${esc(m.kind)}/\${esc(m.status)}]</span> \${esc(m.text)}</div>
      <div class="meta">\${m.confirmed_at?('确认于 '+m.confirmed_at.slice(0,19)):''} · 置信 \${m.confidence}\${m.supersedes_id?(' · <b style="color:#d29922">确认后将替代 #'+m.supersedes_id+'</b>'):''}\${m.superseded_by?(' · 已被 #'+m.superseded_by+' 替代'):''}</div>
      <div class="row">\${m.status==='pending'?\`<button onclick="cf(\${m.id})">确认</button><button onclick="rj(\${m.id})">拒绝</button>\`:''}\${m.status==='deleted'?\`<button onclick="restoreMem(\${m.id})">恢复</button>\`:\`<button onclick="deleteMem(\${m.id})">删除</button>\`}</div></div>\`).join('');
 }
 async function cf(id){await api('/api/confirm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id})});loadMemories('pending')}
 async function rj(id){await api('/api/reject',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id,note:'web reject'})});loadMemories('pending')}
 async function deleteMem(id){
-  if(!confirm('确定删除这条记忆？删除后仍可在“已删除记忆”中恢复。')) return;
-  const note=prompt('可选：填写删除原因（取消则不删除）','');
-  if(note===null) return;
-  const r=await api('/api/delete',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id,note})});
+  // DSH 的嵌入页面可能屏蔽 confirm/prompt，导致点击后没有任何请求。
+  // 删除是可恢复的软删除，因此直接提交，避免依赖浏览器原生对话框。
+  const row=document.getElementById('memory-'+id);
+  const r=await api('/api/delete',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id,note:''})});
   if(r.error){alert(r.error);return}
-  loadMemories('active');
+  row?.remove();
+  await loadMemories('all');
 }
 async function restoreMem(id){
   if(!confirm('恢复这条记忆？')) return;
@@ -166,7 +174,14 @@ async function restoreMem(id){
   if(note===null) return;
   const r=await api('/api/restore',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id,note})});
   if(r.error){alert(r.error);return}
-  loadMemories('deleted');
+  await loadMemories('deleted');
+}
+async function purgeDeleted(){
+  if(!confirm('确定永久清空所有已删除记忆？此操作不可恢复。')) return;
+  const r=await api('/api/purge-deleted',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
+  if(r.error){alert(r.error);return}
+  alert('已永久清理 '+r.deleted+' 条记忆');
+  await loadMemories('deleted');
 }
 async function runExtract(){
   const r=await api('/api/extract',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
@@ -184,7 +199,7 @@ async function runDistill(btn){
   }finally{ btn.textContent=old; btn.disabled=false; }
 }
 loadTree();
- loadMemories('active');
+ loadMemories('all');
 </script></body></html>`;
 
 const server = http.createServer(async (req, res) => {
@@ -198,7 +213,15 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   try {
-    if (p === '/' ) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(HTML); return; }
+    if (p === '/' ) {
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store, no-cache, must-revalidate',
+        'pragma': 'no-cache',
+      });
+      res.end(HTML);
+      return;
+    }
     // 客户端信标：用来确认浏览器里的 Client 插件确实执行到了（排查入口不显示的必备证据）
     if (p === '/api/beacon') {
       try {
@@ -274,6 +297,10 @@ const server = http.createServer(async (req, res) => {
         const result = p === '/api/delete' ? deleteMemory(db, b.id, options) : restoreMemory(db, b.id, options);
         return json(res, 200, result);
       } catch (e) { return json(res, 400, { error: e?.message || String(e) }); }
+    }
+    if (p === '/api/purge-deleted') {
+      if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' });
+      return json(res, 200, purgeDeletedMemories(db));
     }
     if (p === '/api/memory' && req.method === 'POST') {
       const b = await readBody(req);

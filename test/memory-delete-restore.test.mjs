@@ -14,8 +14,24 @@ import {
   restoreMemory,
   rejectMemory,
   editMemory,
+  purgeDeletedMemories,
 } from '../lib/core.mjs';
 import { rebuild } from '../lib/journal.mjs';
+
+test('purgeDeletedMemories permanently removes deleted memories and versions only', () => {
+  const f = fixture();
+  try {
+    const active = remember(f.db, { kind: 'fact', text: '保留的记忆', status: 'active' });
+    const deleted = remember(f.db, { kind: 'fact', text: '永久清理的记忆', status: 'active' });
+    deleteMemory(f.db, deleted.id, { note: 'purge fixture' });
+    const result = purgeDeletedMemories(f.db);
+    assert.deepEqual(result, { deleted: 1 });
+    assert.equal(f.db.prepare('SELECT 1 FROM memories WHERE id=?').get(deleted.id), undefined);
+    assert.equal(f.db.prepare('SELECT 1 FROM memory_versions WHERE memory_id=?').get(deleted.id), undefined);
+    assert.ok(f.db.prepare('SELECT 1 FROM memories WHERE id=?').get(active.id));
+    assert.deepEqual(purgeDeletedMemories(f.db), { deleted: 0 });
+  } finally { closeFixture(f); }
+});
 
 function fixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-memory-delete-'));

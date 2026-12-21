@@ -63,10 +63,22 @@ test('memory page exposes delete and restore controls by default', async () => {
   const page = await fetch(base + '/');
   const html = await page.text();
   assert.equal(page.status, 200);
+  assert.equal(page.headers.get('cache-control'), 'no-store, no-cache, must-revalidate');
+  assert.match(html, /loadMemories\('all'\)/);
+  assert.match(html, /status==='all'\?'':'status='/);
   assert.match(html, /删除/);
   assert.match(html, /恢复/);
   assert.ok(html.includes('/api/delete'));
   assert.ok(html.includes('/api/restore'));
+  assert.match(html, /删除是可恢复的软删除/);
+});
+
+test('memory page busts cached lists after delete or restore', async () => {
+  const page = await fetch(base + '/');
+  const html = await page.text();
+  assert.ok(html.includes("api('/api/memories?'+query+'t='+Date.now())"));
+  assert.match(html, /let cur=null, memoryLoadToken=0/);
+  assert.match(html, /if\(token!==memoryLoadToken\) return/);
 });
 
 test('delete route soft-deletes a memory and hides it from the default list', async () => {
@@ -84,10 +96,24 @@ test('delete route soft-deletes a memory and hides it from the default list', as
   assert.equal(deletedList.body.some((item) => item.id === memory.id && item.status === 'deleted'), true);
 });
 
+test('purge route permanently clears deleted memories only', async () => {
+  const extra = await request('/api/memory', jsonOptions({ kind: 'fact', text: 'purge web fixture', status: 'active' }));
+  await request('/api/delete', jsonOptions({ id: extra.body.id }));
+  const purged = await request('/api/purge-deleted', jsonOptions({}));
+  assert.equal(purged.response.status, 200);
+  assert.ok(purged.body.deleted >= 1);
+  const deletedList = await request('/api/memories?status=deleted');
+  assert.equal(deletedList.body.some((item) => item.id === extra.body.id), false);
+  const get = await fetch(base + '/api/purge-deleted');
+  assert.equal(get.status, 405);
+});
+
 test('restore route restores a deleted memory', async () => {
-  const restored = await request('/api/restore', jsonOptions({ id: memory.id, note: 'undo web test' }));
+  const fixture = await request('/api/memory', jsonOptions({ kind: 'fact', text: 'restore web fixture', status: 'active' }));
+  await request('/api/delete', jsonOptions({ id: fixture.body.id }));
+  const restored = await request('/api/restore', jsonOptions({ id: fixture.body.id, note: 'undo web test' }));
   assert.equal(restored.response.status, 200);
-  assert.equal(restored.body.id, memory.id);
+  assert.equal(restored.body.id, fixture.body.id);
   assert.equal(restored.body.status, 'active');
 });
 
