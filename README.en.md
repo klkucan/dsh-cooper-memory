@@ -280,6 +280,10 @@ dsh-cooper-memory delete <id> --note "reason for deletion"
 dsh-cooper-memory restore-deleted <id>
 ```
 
+If you are sure deleted memories are no longer needed, click **Permanently clear deleted memories** in the Web UI. This permanently removes all `deleted` memories and their version snapshots. The operation first clears historical `superseded_by` and `supersedes_id` references to avoid SQLite foreign-key conflicts, and cannot be undone.
+
+The local Web API also exposes `POST /api/purge-deleted` with an empty `{}` body. It returns `{ "deleted": count }` and accepts only `POST`.
+
 The MCP equivalents are `memory_delete` and `memory_restore`; both take `id` and an
 optional `note` (up to 2,000 characters). The local Web API exposes the same operations
 as `POST /api/delete` and `POST /api/restore`, with a body such as
